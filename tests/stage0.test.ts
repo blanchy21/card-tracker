@@ -1,8 +1,8 @@
 // Every title, id and price here is invented.
-import { describe, expect, it } from "vitest";
-import { toSale } from "../src/sales/card-api.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CardApiSource, DailyLimitError, toSale } from "../src/sales/card-api.ts";
 import type { Sale } from "../src/sales/source.ts";
-import { FIXED_CARDS } from "../src/stage0/cards.ts";
+import { FIXED_CARDS, FREE_DAILY_ROWS, MAX_ROWS } from "../src/stage0/cards.ts";
 import { groupCards, isUsable, pickCards } from "../src/stage0/pick.ts";
 import { clean, hasNumber, isJunk, printRuns } from "../src/stage0/titles.ts";
 
@@ -89,5 +89,30 @@ describe("supplier data", () => {
   });
   it("rejects a malformed date", () => {
     expect(() => toSale({ ...row, sale_date: "\u001b[2J" })).toThrow();
+  });
+});
+
+describe("daily allowance", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const query = { text: "topps", from: "2026-12-01", limit: 1 };
+
+  it("fits a whole run into the free plan", () => {
+    expect(MAX_ROWS).toBeLessThan(FREE_DAILY_ROWS);
+  });
+  it("stops at once, without retrying, when the allowance is used up", async () => {
+    const fetch = vi.fn(async () => new Response("{}", {
+      status: 429, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1798502400" },
+    }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(new CardApiSource("made-up").search(query)).rejects.toBeInstanceOf(DailyLimitError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("remembers how much is left", async () => {
+    vi.stubGlobal("fetch", async () => Response.json(
+      { data: [], pagination: { has_more: false } }, { headers: { "x-ratelimit-remaining": "1500" } },
+    ));
+    const source = new CardApiSource("made-up");
+    await source.search(query);
+    expect(source.allowance?.remaining).toBe(1500);
   });
 });

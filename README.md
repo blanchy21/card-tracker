@@ -20,7 +20,8 @@ Put your own key from [The Card API](https://www.thecardapi.com) in `.env.local`
 Searches 15 cards over the last 30 days and prints how many sales each has. Results are held in memory and never saved.
 
 - `npm run stage0 -- --summary` prints counts only
-- `npm run stage0 -- --free` stays under the free plan's daily limit
+
+One run nearly fills the free plan's 2,000 sales a day, so on that plan it can run once a day.
 
 ## Checks
 

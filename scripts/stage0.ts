@@ -3,14 +3,14 @@
  *
  *   npm run stage0              table plus 3 sample sales per card
  *   npm run stage0 -- --summary counts only, no titles or prices
- *   npm run stage0 -- --free    stay under the free plan's 2,000 rows a day
  *
+ * One run nearly fills the free plan's 2,000 sales a day, so it runs once a day.
  * Results stay in memory. Nothing is written to disk, and sample sales only
  * print to a real terminal, so they cannot be piped into a file or a log.
  */
-import { CardApiSource } from "../src/sales/card-api.ts";
+import { CardApiSource, DailyLimitError } from "../src/sales/card-api.ts";
 import type { Sale } from "../src/sales/source.ts";
-import { FIXED_CARDS, PLAYER_SEARCHES, type Player } from "../src/stage0/cards.ts";
+import { FIXED_CARDS, MAX_ROWS, PLAYER_SEARCHES, SEARCHES, type Player } from "../src/stage0/cards.ts";
 import { groupCards, isUsable, pickCards, type Group } from "../src/stage0/pick.ts";
 import { clean } from "../src/stage0/titles.ts";
 
@@ -19,9 +19,10 @@ const NEEDED_CARDS = 10;
 const NEEDED_SALES = 3;
 
 const summary = process.argv.includes("--summary");
-const free = process.argv.includes("--free");
-const perPlayer = free ? 200 : 600;
-const perCard = free ? 100 : 300;
+const AT_ONCE = 4;
+
+const resetText = (d: Date | null) =>
+  d ? ` It resets at ${d.toLocaleString("en-IE", { dateStyle: "medium", timeStyle: "short" })}.` : "";
 
 async function main() {
   const key = process.env.CARD_API_KEY?.trim();
@@ -35,6 +36,17 @@ async function main() {
   const pools = new Map<Player, Map<string, Sale>>();
   const cutOff = new Set<string>();
   let rows = 0;
+  let done = 0;
+
+  // One-row search, to stop before spending an allowance that is too small.
+  rows += (await source.search({ text: "topps", from, limit: 1 })).sales.length;
+  const left = source.allowance;
+  if (left && left.remaining < MAX_ROWS - 1) {
+    throw new Error(
+      `Only ${left.remaining} sales left in today's allowance, and a run can need ${MAX_ROWS - 1}.` +
+        resetText(left.resetsAt),
+    );
+  }
 
   async function load(player: Player, text: string, limit: number) {
     const { sales, hasMore } = await source.search({ text, from, limit });
@@ -47,10 +59,12 @@ async function main() {
       if (s.soldOn >= from && name.test(clean(s.title))) pool.set(s.id, s);
     }
     pools.set(player, pool);
+    console.error(`Loaded ${++done} of ${SEARCHES.length}`);
   }
 
-  for (const p of PLAYER_SEARCHES) await load(p.player, p.text, perPlayer);
-  for (const c of FIXED_CARDS) if (c.text) await load(c.player, c.text, perCard);
+  for (let i = 0; i < SEARCHES.length; i += AT_ONCE) {
+    await Promise.all(SEARCHES.slice(i, i + AT_ONCE).map((s) => load(s.player, s.text, s.limit)));
+  }
 
   const used = new Set<string>();
   const fixed: Group[] = FIXED_CARDS.map((c) => {
@@ -98,6 +112,7 @@ async function main() {
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : "Something went wrong.");
+  const message = e instanceof Error ? e.message : "Something went wrong.";
+  console.error(e instanceof DailyLimitError ? message + resetText(e.resetsAt) : message);
   process.exitCode = 1;
 });

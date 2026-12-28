@@ -1,15 +1,21 @@
 import { hasNumber, isGraded, isJunk, isSpecial, printRuns, versionWords } from "./titles.ts";
 
-/** One search per player. Clubs checked against the league's list, 3 Sep 2026. */
+/** The free plan returns this many sales a day. */
+export const FREE_DAILY_ROWS = 2000;
+
+/**
+ * One search per player. The limits, with those in FIXED_CARDS, must add up to
+ * less than FREE_DAILY_ROWS. Williams-Barnett gets most: four cards rely on it.
+ * Clubs checked against the league's list, 3 Sep 2026. */
 export const PLAYER_SEARCHES = [
-  { player: "Luca Williams-Barnett", text: "barnett topps", name: /\bbarnett\b/ },
-  { player: "Max Dowman", text: "dowman topps", name: /\bdowman\b/ },
-  { player: "Rio Ngumoha", text: "ngumoha topps", name: /\bngumoha\b/ },
-  { player: "Estêvão", text: "(estevao,estêvão) topps", name: /\bestevao\b/ },
-  { player: "JJ Gabriel", text: '"jj gabriel" topps', name: /\bjj gabriel\b/ },
-  { player: "Johan Manzambi", text: "manzambi topps", name: /\bmanzambi\b/ },
-  { player: "Cole Palmer", text: '"cole palmer" topps', name: /\bcole palmer\b/ },
-  { player: "Erling Haaland", text: "haaland topps", name: /\bhaaland\b/ },
+  { player: "Luca Williams-Barnett", text: "barnett topps", limit: 400, name: /\bbarnett\b/ },
+  { player: "Max Dowman", text: "dowman topps", limit: 170, name: /\bdowman\b/ },
+  { player: "Rio Ngumoha", text: "ngumoha topps", limit: 170, name: /\bngumoha\b/ },
+  { player: "Estêvão", text: "(estevao,estêvão) topps", limit: 170, name: /\bestevao\b/ },
+  { player: "JJ Gabriel", text: '"jj gabriel" topps', limit: 170, name: /\bjj gabriel\b/ },
+  { player: "Johan Manzambi", text: "manzambi topps", limit: 170, name: /\bmanzambi\b/ },
+  { player: "Cole Palmer", text: '"cole palmer" topps', limit: 170, name: /\bcole palmer\b/ },
+  { player: "Erling Haaland", text: "haaland topps", limit: 170, name: /\bhaaland\b/ },
 ] as const;
 
 export type Player = (typeof PLAYER_SEARCHES)[number]["player"];
@@ -18,7 +24,7 @@ export interface FixedCard {
   player: Player;
   label: string;
   /** Extra search, for busy players whose general search gets cut off. */
-  text?: string;
+  search?: { text: string; limit: number };
   /** Receives a cleaned title. When unsure, say no. */
   matches(t: string): boolean;
 }
@@ -62,14 +68,14 @@ export const FIXED_CARDS: FixedCard[] = [
   {
     player: "Rio Ngumoha",
     label: "Ngumoha, Pristine PL 2025-26 patch autograph (any print run)",
-    text: "ngumoha pristine",
+    search: { text: "ngumoha pristine", limit: 100 },
     matches: (t) =>
       raw(t) && /\bpristine\b/.test(t) && /\bpatch\b/.test(t) && /\bauto(graph)?\b/.test(t),
   },
   {
     player: "Max Dowman",
     label: "Dowman, Chrome UEFA 2025-26 #57, Blue X-Fractor /150",
-    text: "dowman chrome blue",
+    search: { text: "dowman chrome blue", limit: 100 },
     matches: (t) =>
       raw(t) && !isSpecial(t) && /\bchrome\b/.test(t) && /\bblue\b/.test(t) &&
       /\bx ?fractor\b/.test(t) && printRuns(t).includes(150),
@@ -77,7 +83,7 @@ export const FIXED_CARDS: FixedCard[] = [
   {
     player: "Erling Haaland",
     label: "Haaland, Chrome UCL 2019-20 #74, PSA 10",
-    text: "haaland chrome 2019 psa",
+    search: { text: "haaland chrome 2019 psa", limit: 100 },
     matches: (t) =>
       !isJunk(t) && !isSpecial(t) && /\bchrome\b/.test(t) && /\b2019\b/.test(t) &&
       !/\bsapphire\b/.test(t) && hasNumber(t, 74) &&
@@ -85,3 +91,12 @@ export const FIXED_CARDS: FixedCard[] = [
       printRuns(t).length === 0 && versionWords(t).length === 0,
   },
 ];
+
+/** Every search in one run. */
+export const SEARCHES: { player: Player; text: string; limit: number }[] = [
+  ...FIXED_CARDS.flatMap((c) => (c.search ? [{ player: c.player, ...c.search }] : [])),
+  ...PLAYER_SEARCHES.map(({ player, text, limit }) => ({ player, text, limit })),
+];
+
+/** The most sales one run can use, including one to check the allowance. */
+export const MAX_ROWS = 1 + SEARCHES.reduce((sum, s) => sum + s.limit, 0);
