@@ -1,5 +1,6 @@
 // Every title, id and price here is invented.
 import { describe, expect, it } from "vitest";
+import { toSale } from "../src/sales/card-api.ts";
 import type { Sale } from "../src/sales/source.ts";
 import { FIXED_CARDS } from "../src/stage0/cards.ts";
 import { groupCards, isUsable, pickCards } from "../src/stage0/pick.ts";
@@ -73,5 +74,20 @@ describe("picking cards", () => {
       ({ player, label: `${player} ${size}`, sales: Array.from({ length: size }, () => sale()) });
     const picks = pickCards([g("Cole Palmer", 9), g("Cole Palmer", 8), g("Max Dowman", 2)], 2);
     expect(picks.map((p) => p.label)).toEqual(["Cole Palmer 9", "Max Dowman 2"]);
+  });
+});
+
+describe("supplier data", () => {
+  const row = {
+    id: "made-up", title: "Topps\u001b[2J Card\u202e #1\n", price: 5, currency: "EUR",
+    price_confirmed: true, sale_date: "2026-12-01", card_number: "1\u001b", grade: null,
+  };
+  it("strips control characters from text", () => {
+    const s = toSale(row);
+    expect([s.title, s.cardNumber, s.grade].join("")).not.toMatch(/\p{C}/u);
+    expect(s.title).toBe("Topps [2J Card #1");
+  });
+  it("rejects a malformed date", () => {
+    expect(() => toSale({ ...row, sale_date: "\u001b[2J" })).toThrow();
   });
 });

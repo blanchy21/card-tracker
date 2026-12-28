@@ -23,20 +23,25 @@ interface ApiResponse {
   pagination: { has_more: boolean };
 }
 
-function toSale(s: ApiSale): Sale {
+/** Sellers write the titles, so drop control and invisible characters. */
+const safe = (v: string) => v.replace(/\p{C}/gu, " ").replace(/\s+/g, " ").trim();
+const safeOrNull = (v: string | null | undefined) => (v == null ? null : safe(String(v)));
+
+export function toSale(s: ApiSale): Sale {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.sale_date)) throw new Error("Unexpected sale date format.");
   return {
-    id: s.id,
-    title: s.title,
+    id: safe(String(s.id)),
+    title: safe(s.title),
     price: s.price,
-    currency: s.currency,
+    currency: safe(s.currency),
     priceConfirmed: s.price_confirmed === true,
     soldOn: s.sale_date,
-    cardId: s.ucid ?? null,
-    cardNumber: s.card_number ?? null,
+    cardId: safeOrNull(s.ucid),
+    cardNumber: safeOrNull(s.card_number),
     printRun: s.print_run ?? null,
-    season: s.season ?? null,
-    grader: s.grader ?? null,
-    grade: s.grade ?? null,
+    season: safeOrNull(s.season),
+    grader: safeOrNull(s.grader),
+    grade: safeOrNull(s.grade),
   };
 }
 
