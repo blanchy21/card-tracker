@@ -1,0 +1,26 @@
+# Secrets
+.env*
+!.env.example
+
+# Never public: supplier data, exports, the private brief
+/data
+*.csv
+*.dump
+*.sql.gz
+*.backup
+*.log
+/logs
+CARD_TRACKER_BUILD.md
+
+# Tooling
+.vercel
+supabase/.temp
+supabase/.branches
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.claude
